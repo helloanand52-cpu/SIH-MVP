@@ -71,6 +71,11 @@ export default function Home() {
   const [ciphertextHex, setCiphertextHex] = useState<string>('');
   const [simulatedCID, setSimulatedCID] = useState<string>('');
 
+  // Dynamic Telemetry Metrics States
+  const [encryptionLatency, setEncryptionLatency] = useState<number | null>(null);
+  const [payloadSize, setPayloadSize] = useState<number | null>(null);
+  const [gasUsedMetric, setGasUsedMetric] = useState<string>('');
+
   useEffect(() => {
     if (typeof window !== 'undefined' && (window as any).ethereum) {
       const eth = (window as any).ethereum;
@@ -123,6 +128,9 @@ export default function Home() {
     setSimulatedCID('');
     setAssetId(''); 
     setContractAddress(''); 
+    setEncryptionLatency(null);
+    setPayloadSize(null);
+    setGasUsedMetric('');
     setTxStatus('Secure session terminated. Local memory context purged.');
   };
 
@@ -154,6 +162,7 @@ export default function Home() {
     try {
       setTxStatus(`Executing client-side AES-256-GCM encryption on "${selectedFile.name}"...`);
       
+      const startTime = performance.now(); 
       const fileBuffer = await selectedFile.arrayBuffer();
 
       const cryptoKey = await window.crypto.subtle.generateKey(
@@ -170,6 +179,11 @@ export default function Home() {
         fileBuffer
       );
 
+      const endTime = performance.now(); 
+      const latency = (endTime - startTime).toFixed(2);
+      setEncryptionLatency(Number(latency));
+      setPayloadSize(encryptedBuffer.byteLength);
+
       const byteArray = new Uint8Array(encryptedBuffer);
       const hexString = Array.from(byteArray.slice(0, 48))
         .map(b => b.toString(16).padStart(2, '0'))
@@ -177,7 +191,7 @@ export default function Home() {
 
       setCiphertextHex(`0x${hexString}... [ENCRYPTED_BLOB]`);
       setIsEncrypted(true);
-      setTxStatus(`Encryption complete. Payload securely sealed under [${userRole}] policy.`);
+      setTxStatus(`Encryption complete. Verified in ${latency}ms via Web Crypto API.`);
     } catch (err) {
       console.error(err);
       setTxStatus('Encryption execution failed.');
@@ -243,6 +257,8 @@ export default function Home() {
       const receipt = await tx.wait();
 
       if (receipt.status === 1) {
+        const gasUnits = receipt.gasUsed.toString();
+        setGasUsedMetric(`${Number(gasUnits).toLocaleString()} gas units`);
         setTxStatus(`Success: Immutable AccessLogged event committed on-chain by [${userRole}].`);
       } else {
         setTxStatus('Transaction execution reverted.');
@@ -482,6 +498,57 @@ export default function Home() {
               >
                 {isAuditor ? 'Auditor Access Restricted (Read-Only)' : isProcessing ? 'Processing Transaction...' : isAuthenticated ? `Commit Log as ${userRole.split(' ')[0]}` : 'Authenticate First'}
               </button>
+            </div>
+          </div>
+
+          {/* System Performance & Ledger Telemetry Panel */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 lg:col-span-12">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                System Performance & Ledger Telemetry
+              </h3>
+              <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Real-Time Benchmarks
+              </span>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span className="block text-[10px] font-semibold text-slate-500 uppercase">
+                  Encryption Latency
+                </span>
+                <span className="text-sm font-mono font-bold text-slate-900 mt-1 block">
+                  {encryptionLatency !== null ? `${encryptionLatency} ms` : 'Awaiting Execution'}
+                </span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  Engine: Hardware Web Crypto API
+                </span>
+              </div>
+              
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span className="block text-[10px] font-semibold text-slate-500 uppercase">
+                  Payload Memory Footprint
+                </span>
+                <span className="text-sm font-mono font-bold text-slate-900 mt-1 block">
+                  {payloadSize !== null ? `${payloadSize.toLocaleString()} bytes` : 'Awaiting Ingestion'}
+                </span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  AES-256-GCM In-Memory Buffer
+                </span>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span className="block text-[10px] font-semibold text-slate-500 uppercase">
+                  Gas Consumed (Polygon Amoy)
+                </span>
+                <span className="text-sm font-mono font-bold text-slate-900 mt-1 block">
+                  {gasUsedMetric || 'Awaiting Transaction'}
+                </span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  EVM Execution Footprint
+                </span>
+              </div>
             </div>
           </div>
 
