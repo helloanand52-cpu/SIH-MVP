@@ -285,12 +285,7 @@ export default function Home() {
               🛡️
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-lg tracking-tight">SentinelChain</span>
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 tracking-wider border border-slate-200">
-                  SIH 2026 Enterprise Node
-                </span>
-              </div>
+              <span className="font-bold text-lg tracking-tight">SentinelChain</span>
             </div>
           </div>
 
