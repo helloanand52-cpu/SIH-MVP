@@ -67,7 +67,9 @@ export default function Home() {
   const [txStatus, setTxStatus] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
+  // Encryption & File States
   const [isEncrypted, setIsEncrypted] = useState<boolean>(false);
+  const [encryptedBlob, setEncryptedBlob] = useState<Blob | null>(null); // NEW: Holds the blob for IPFS
   const [ciphertextHex, setCiphertextHex] = useState<string>('');
   const [simulatedCID, setSimulatedCID] = useState<string>('');
 
@@ -124,6 +126,7 @@ export default function Home() {
     setWalletAddress(null);
     setIsAuthenticated(false);
     setIsEncrypted(false);
+    setEncryptedBlob(null); // NEW: Clear blob on disconnect
     setCiphertextHex('');
     setSimulatedCID('');
     setAssetId(''); 
@@ -143,6 +146,7 @@ export default function Home() {
       const file = e.target.files[0];
       setSelectedFile(file);
       setIsEncrypted(false);
+      setEncryptedBlob(null); // NEW: Clear previous blob
       setCiphertextHex('');
       setSimulatedCID('');
       setTxStatus(`Loaded file: ${file.name} (${(file.size / 1024).toFixed(2)} KB). Authorized for [${userRole}].`);
@@ -181,6 +185,11 @@ export default function Home() {
 
       const endTime = performance.now(); 
       const latency = (endTime - startTime).toFixed(2);
+      
+      // NEW: Store the encrypted binary as a Blob for IPFS upload
+      const blob = new Blob([encryptedBuffer], { type: 'application/octet-stream' });
+      setEncryptedBlob(blob);
+      
       setEncryptionLatency(Number(latency));
       setPayloadSize(encryptedBuffer.byteLength);
 
@@ -198,22 +207,51 @@ export default function Home() {
     }
   };
 
-  const runIPFSStep = () => {
+  // NEW: Authentic Pinata IPFS Implementation
+  const runIPFSStep = async () => {
     if (userRole.includes('Auditor')) {
       alert('Permission Denied: Auditors cannot sync data to decentralized storage.');
       return;
     }
-    if (!isEncrypted) {
+    if (!isEncrypted || !encryptedBlob) {
       alert('Please complete Step 02 (Encryption) first.');
       return;
     }
-    setTxStatus('Pinning encrypted payload to decentralized storage node...');
-    setTimeout(() => {
-      const generatedCID = `QmSentinelSecure${Math.random().toString(36).substring(2, 10)}Hash`;
-      setSimulatedCID(generatedCID);
-      setAssetId(generatedCID); 
-      setTxStatus(`Storage synchronization successful under [${userRole}] permissions.`);
-    }, 600);
+    
+    setTxStatus('Uploading encrypted payload to Pinata IPFS node... Please wait.');
+    setIsProcessing(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', encryptedBlob, 'sentinel-encrypted-asset.bin');
+
+      const res = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySW5mb3JtYXRpb24iOnsiaWQiOiI1MTlhMWU3Ny02ZThiLTRmMmUtYjhmOC02NWNmNzljMzRkMWEiLCJlbWFpbCI6ImhlbGxvLmFuYW5kNTJAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWUsInBpbl9wb2xpY3kiOnsicmVnaW9ucyI6W3siZGVzaXJlZFJlcGxpY2F0aW9uQ291bnQiOjEsImlkIjoiRlJBMSJ9LHsiZGVzaXJlZFJlcGxpY2F0aW9uQ291bnQiOjEsImlkIjoiTllDMSJ9XSwidmVyc2lvbiI6MX0sIm1mYV9lbmFibGVkIjpmYWxzZSwic3RhdHVzIjoiQUNUSVZFIn0sImF1dGhlbnRpY2F0aW9uVHlwZSI6InNjb3BlZEtleSIsInNjb3BlZEtleUtleSI6ImVmMjk0YzNlMGRlMWIwY2MxZDc5Iiwic2NvcGVkS2V5U2VjcmV0IjoiZTA3NTc5NzliNzJlZDc4ZWEwNmVlNWNiMTdhMGNhNWQyZDkwOGMyZTUwZWE0NzgxYzBkODBkZjA1ZGJiNGRhOSIsImV4cCI6MTgxOTY5NTAyOX0.oGOQnJKvNaJ9SiJccBsHDQqICkxsTxGZ4ttFD-u1KY8`
+        },
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error(`Upload failed with status: ${res.status}`);
+      }
+
+      const data = await res.json();
+      
+      if (data.IpfsHash) {
+        setSimulatedCID(data.IpfsHash);
+        setAssetId(data.IpfsHash); // Auto-fills the Smart Contract input field
+        setTxStatus(`Success! Real IPFS CID pinned: ${data.IpfsHash} under [${userRole}] permissions.`);
+      } else {
+        throw new Error('No IPFS Hash returned from Pinata.');
+      }
+    } catch (err) {
+      console.error('IPFS Pinning Error:', err);
+      setTxStatus('IPFS Pinning failed. Check developer console for details.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleContractAction = async () => {
